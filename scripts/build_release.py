@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import tempfile
 import zipfile
 
 SKILL_FILES = [
@@ -14,7 +15,7 @@ SKILL_FILES = [
     'scripts/active_chat.py', 'scripts/routing_policy.py', 'references/routing-policy.md', 'scripts/continuation.py', 'references/continuation.md', 'templates/handoff.md',
 ]
 PUBLIC_FILES = [
-    'README.md', 'LICENSE', '.gitignore', '.github/workflows/ci.yml',
+    'README.md', 'LICENSE', '.gitattributes', '.gitignore', '.github/workflows/ci.yml',
     'scripts/build_release.py', 'tests/test_install.py', 'tests/test_release.py', 'tests/test_active_chat.py', 'tests/test_continuation.py', 'tests/test_routing_policy.py',
     'tests/test_model_switcher_handoff.py', 'tests/test_cli_0166_readback.py',
     'validation/REPORT.md', 'validation/cases.json', 'validation/evaluator.json',
@@ -34,8 +35,9 @@ def files(root):
 
 
 def validate(root):
-    paths = files(root)
-    for rel in paths:
+    """Capture allowlisted bytes and validate exactly what will be exported."""
+    content = {}
+    for rel in files(root):
         p = root / rel
         if not p.is_file() or any(q.is_symlink() for q in [p] + list(p.parents)):
             raise ValueError('Missing or symlinked export path: ' + str(rel))
@@ -44,59 +46,72 @@ def validate(root):
             raise ValueError('Personal absolute path in public file: ' + str(rel))
         if re.search(rb'\bsk-[A-Za-z0-9]{24,}', data):
             raise ValueError('Credential-like content in public file: ' + str(rel))
-    skill = root / 'model-switcher'
-    text = (skill / 'SKILL.md').read_text()
+        content[rel] = data
+    skill = Path('model-switcher')
+    text = content[skill / 'SKILL.md'].decode('utf-8')
     front = text.split('---', 2)[1]
     if not re.search(r'^name: model-switcher$', front, re.M):
         raise ValueError('Skill name mismatch')
     description = re.search(r'^description: (.+)$', front, re.M)
     if not description or not 1 <= len(description[1]) <= 1024:
         raise ValueError('Invalid discovery description')
-    if 'allow_implicit_invocation: true' not in (skill / 'agents/openai.yaml').read_text():
+    if b'allow_implicit_invocation: true' not in content[skill / 'agents/openai.yaml']:
         raise ValueError('Implicit invocation metadata missing')
-    license_text = (root / 'LICENSE').read_bytes()
-    if not license_text.startswith(b'MIT License\n') or license_text != (skill / 'LICENSE').read_bytes():
+    license_text = content[Path('LICENSE')]
+    if not license_text.startswith(b'MIT License\n') or license_text != content[skill / 'LICENSE']:
         raise ValueError('MIT notices missing or inconsistent')
-    allowed = {str(p) for p in paths}
-    for rel in paths:
+    recorded_hashes = json.loads(content[Path('validation/final-skill-hashes.json')])
+    actual_hashes = {name: hashlib.sha256(content[skill / name]).hexdigest() for name in SKILL_FILES}
+    if recorded_hashes != actual_hashes:
+        raise ValueError('Current skill hashes differ from validation/final-skill-hashes.json')
+    for rel, data in content.items():
         if rel.suffix != '.md':
             continue
-        for target in re.findall(r'\]\(([^)]+)\)', (root / rel).read_text()):
+        for target in re.findall(r'\]\(([^)]+)\)', data.decode('utf-8')):
             target = target.strip('<>').split('#', 1)[0]
             if not target or '://' in target:
                 continue
             resolved = (root / rel.parent / target).resolve()
             try:
-                exported = str(resolved.relative_to(root.resolve()))
+                exported = resolved.relative_to(root.resolve())
             except ValueError:
                 raise ValueError('Link escapes export: ' + str(rel))
-            if exported not in allowed:
+            if exported not in content:
                 raise ValueError('Link target not exported: ' + str(rel) + ': ' + target)
-    return paths
+    return content
 
 
-def build(root, output):
-    paths = validate(root)
+def build(root, output, *, destination=None):
+    content = validate(root)
+    if destination is not None:
+        _write_export(content, destination)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
-        for rel in paths:
-            info = zipfile.ZipInfo(rel.as_posix(), date_time=(2026, 10, 26, 0, 0, 0))
-            info.create_system = 3
-            info.external_attr = 0o100644 << 16
-            info.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(info, (root / rel).read_bytes())
-    return {'artifact': output.name, 'files': len(paths), 'bytes': output.stat().st_size,
-            'sha256': hashlib.sha256(output.read_bytes()).hexdigest()}
+    with tempfile.TemporaryDirectory(prefix='.model-switcher-release-', dir=output.parent) as directory:
+        staged = Path(directory) / output.name
+        with zipfile.ZipFile(staged, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for rel, data in content.items():
+                info = zipfile.ZipInfo(rel.as_posix(), date_time=(2026, 10, 26, 0, 0, 0))
+                info.create_system = 3
+                info.external_attr = 0o100644 << 16
+                info.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(info, data)
+        data = staged.read_bytes()
+        staged.replace(output)
+    return {'artifact': output.name, 'files': len(content), 'bytes': len(data),
+            'sha256': hashlib.sha256(data).hexdigest()}
 
 
 def export(root, destination):
-    paths = validate(root)
+    _write_export(validate(root), destination)
+
+
+def _write_export(content, destination):
     if destination.exists() and any(destination.iterdir()):
         raise ValueError('Public export destination must be empty')
-    for rel in paths:
+    for rel, data in content.items():
         target = destination / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes((root / rel).read_bytes())
+        target.write_bytes(data)
 
 
 def main():
@@ -105,9 +120,8 @@ def main():
     parser.add_argument('--export-dir', type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    if args.export_dir:
-        export(root, args.export_dir.resolve())
-    print(json.dumps(build(root, args.output.resolve()), indent=2))
+    destination = args.export_dir.resolve() if args.export_dir else None
+    print(json.dumps(build(root, args.output.resolve(), destination=destination), indent=2))
 
 
 if __name__ == '__main__':

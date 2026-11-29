@@ -6,6 +6,8 @@ The 2026-11-11 active-chat probe and approved read-only comparison both returned
 
 The package changes documentation and version labels only. Runtime selection, continuation, installer and routing code remain byte-identical to 0.5.4. The full repository regression suite passed all 121 tests and the 47-file release package built successfully. The release notes record final managed-install verification when published.
 
+[Current source hashes](final-skill-hashes.json) identify the skill files in this checkout. The package builder captures and verifies the file bytes once, then uses those bytes for the archive and optional directory export. Historical installed-file observations appear under their respective releases below.
+
 ## 0.5.4 — CLI 0.166.0 readback diagnostics
 
 The full repository suite passed all 121 tests. Seven new CLI fixture tests exercise the
