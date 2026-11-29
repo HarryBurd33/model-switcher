@@ -1,5 +1,8 @@
 import importlib.util
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -71,6 +74,25 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn('LICENSE', archive.namelist())
                 self.assertIn('model-switcher/SKILL.md', archive.namelist())
                 self.assertFalse(any('.checkpoint' in p or '.forge' in p or p.endswith('manual-real-output.json') for p in archive.namelist()))
+
+    @unittest.skipUnless(shutil.which('git'), 'Git is needed to test checkout line endings')
+    def test_export_rebuilds_from_a_fresh_checkout_with_autocrlf_enabled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            exported, checkout = root / 'exported', root / 'checkout'
+            original = release.build(ROOT, root / 'original.zip', destination=exported)
+            checkout.mkdir()
+            env = {name: value for name, value in os.environ.items() if not name.startswith('GIT_')}
+
+            def git(*args):
+                subprocess.run(['git', *args], cwd=exported, env=env, check=True, capture_output=True)
+
+            git('init', '--quiet', '--template=')
+            git('-c', 'core.autocrlf=false', 'add', '--all')
+            git('-c', 'core.autocrlf=true', 'checkout-index', '--all', '--prefix=' + checkout.as_posix() + '/')
+            rebuilt = release.build(checkout, root / 'rebuilt.zip')
+            self.assertEqual(rebuilt['sha256'], original['sha256'])
+            self.assertEqual((checkout / '.gitattributes').read_bytes(), (ROOT / '.gitattributes').read_bytes())
 
     def test_export_refuses_existing_files(self):
         with tempfile.TemporaryDirectory() as directory:

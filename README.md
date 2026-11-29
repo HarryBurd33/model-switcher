@@ -148,6 +148,9 @@ python3 scripts/build_release.py --output dist/model-switcher-0.5.5.zip
 The build validates metadata, relative links, MIT notices and the explicit public file
 map, then produces a deterministic installable ZIP. It performs no inference or account
 calls. Release assets are available on the [releases page](https://github.com/HarryBurd33/model-switcher/releases).
+Pass `--export-dir PATH` to also write the same public source files into a new or
+empty directory. The exported `.gitattributes` preserves the release hashes when
+those files are checked out through Git with automatic line-ending conversion enabled.
 
 The missing manual case was exercised against a real immutable checkpoint by a fresh
 read-only model context and independently graded against all eight fixed checks. It

@@ -15,7 +15,7 @@ SKILL_FILES = [
     'scripts/active_chat.py', 'scripts/routing_policy.py', 'references/routing-policy.md', 'scripts/continuation.py', 'references/continuation.md', 'templates/handoff.md',
 ]
 PUBLIC_FILES = [
-    'README.md', 'LICENSE', '.gitignore', '.github/workflows/ci.yml',
+    'README.md', 'LICENSE', '.gitattributes', '.gitignore', '.github/workflows/ci.yml',
     'scripts/build_release.py', 'tests/test_install.py', 'tests/test_release.py', 'tests/test_active_chat.py', 'tests/test_continuation.py', 'tests/test_routing_policy.py',
     'tests/test_model_switcher_handoff.py', 'tests/test_cli_0166_readback.py',
     'validation/REPORT.md', 'validation/cases.json', 'validation/evaluator.json',
