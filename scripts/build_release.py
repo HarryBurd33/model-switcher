@@ -116,7 +116,7 @@ def _write_export(content, destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path('dist/model-switcher-0.5.5.zip'))
+    parser.add_argument('--output', type=Path, default=Path('dist/model-switcher-0.5.6.zip'))
     parser.add_argument('--export-dir', type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]

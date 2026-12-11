@@ -1,5 +1,17 @@
 # Model Switcher validation history and current native evidence
 
+## 0.5.6 — native catalog routing compatibility
+
+Offline fixtures cover native and normalized catalog entries. Routing now prefers
+GPT-6.3 Astra and GPT-6.2 Sol, with supported earlier models as fallbacks at each
+policy effort. A fresh, matching GPT-6.3 Astra Ultra selection is retained when
+delegation permission and independent work qualify. Hard review uses Extra High.
+An explicit Persistent choice can use the picker when available. The native
+selection guard still rejects Persistent. This validation exercised routing and
+the selection guard locally.
+
+[Current source hashes](final-skill-hashes.json) identify the packaged skill files.
+
 ## 0.5.5 — current host capability correction
 
 The 2026-11-11 active-chat probe and approved read-only comparison both returned `socket_not_found` on CLI 0.166.0. A registered alternate readback tool returned an argument/tool-dispatch error rather than selection metadata. No supported alternate endpoint was established. Independent diagnosis ran seven readback and 30 continuation tests successfully and found no guard defect. The installed capability report now separates historical success from this current unavailable route and gives the existing manual fallback and exact host prerequisite. No native switch, schedule, service or model default was changed. Ordinary human-requested checkpoint resumption was verified separately.

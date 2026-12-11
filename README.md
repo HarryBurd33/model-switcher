@@ -27,7 +27,10 @@ chat, exactly-once external effects, or lower cost. Global instructions are inte
 profiles and host capabilities still apply. A selected-model CLI worker is a separate
 operation. [Capabilities and evidence](model-switcher/references/capabilities.md).
 
-Current host follow-up (2026-11-11, CLI 0.166.0): both sandbox and approved readback probes found no configured socket. Version 0.5.5 makes that limitation explicit in the installed capability report and retains manual resume. The guarded automatic route still requires live host readback; this documentation release does not repair a missing host service.
+The routing helper in 0.5.6 supports GPT-6.3 Astra, GPT-6.2 Astra and GPT-6.2 Sol
+with older models as fallbacks. The guarded automatic route requires live host
+readback. Sandbox and approved readback probes on 2026-11-11 found no configured
+socket with CLI 0.166.0. The capability report documents manual resume for that case.
 
 ## Install globally for your user
 
@@ -142,7 +145,7 @@ explicit spending boundary. Unknown telemetry and unmeasured savings remain unkn
 
 ```sh
 python3 -m unittest discover -s tests -v
-python3 scripts/build_release.py --output dist/model-switcher-0.5.5.zip
+python3 scripts/build_release.py
 ```
 
 The build validates metadata, relative links, MIT notices and the explicit public file

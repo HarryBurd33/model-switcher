@@ -77,6 +77,12 @@ class SelectionTests(unittest.TestCase):
             context = copy.deepcopy(self.context); context['catalog']['data'] = data
             with self.assertRaises(active.GuardError): active.plan(context, NOW)
 
+    def test_native_tool_rejects_persistent_even_when_catalog_offers_it(self):
+        self.context.update(target_model='gpt-6.3-astra', target_effort='persistent')
+        self.context['catalog']['data'] = [{'model': 'gpt-6.3-astra', 'efforts': ['persistent']}]
+        with self.assertRaisesRegex(active.GuardError, 'Effort is not supported by the native tool'):
+            self.make_plan()
+
     def test_pending_unknown_or_uncertain_prevents_second_request(self):
         for pending in [None, {}, ['different-operation'], ['phase-2']]:
             context = copy.deepcopy(self.context); context['pending_operations'] = pending

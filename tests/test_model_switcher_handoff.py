@@ -210,7 +210,7 @@ class RoutingPolicyTests(unittest.TestCase):
             catalog=[{'model': SOL, 'efforts': ['medium']}]), NOW)
         self.assertEqual(result['action'], 'manual_handoff')
         self.assertIsNone(result['assignment'])
-        self.assertEqual(result['preferred'], {'model': ASTRA, 'effort': 'xhigh'})
+        self.assertEqual(result['preferred'], {'model': 'gpt-6.3-astra', 'effort': 'xhigh'})
         self.assertEqual(result['transition_guidance']['status'], 'no_supported_target')
         self.assertIsNone(result['transition_guidance']['target'])
         self.assertFalse(result['execution_authorized'])
