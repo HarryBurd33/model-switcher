@@ -6,7 +6,12 @@ import json
 from pathlib import Path
 
 EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max', 'ultra')
-SOL, ASTRA, TERRA, LUNA = 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.1-terra', 'gpt-6-luna'
+CATALOG_EFFORTS = ('none', 'minimal', *EFFORTS, 'persistent')
+SOL, ASTRA, TERRA, LUNA = 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'
+MODEL_FALLBACKS = {
+    SOL: ('gpt-6.1-sol',),
+    ASTRA: ('gpt-6.2-astra', 'gpt-6-astra'),
+}
 
 
 def require(value, message):
@@ -27,8 +32,11 @@ def available(document, now):
         require(model not in result, 'Ambiguous catalog model')
         efforts = item.get('efforts')
         if efforts is None:
-            efforts = [e['reasoningEffort'] for e in item['supportedReasoningEfforts']]
-        require(isinstance(efforts, list) and efforts and all(e in ('none', 'minimal') + EFFORTS for e in efforts),
+            entries = item.get('supportedReasoningEfforts')
+            require(isinstance(entries, list) and all(isinstance(e, dict) for e in entries),
+                    'Invalid catalog effort entries')
+            efforts = [e.get('reasoningEffort') for e in entries]
+        require(isinstance(efforts, list) and efforts and all(e in CATALOG_EFFORTS for e in efforts),
                 'Unsupported catalog effort')
         result[model] = efforts
     return result
@@ -56,9 +64,10 @@ def current_selection_state(value, now):
 
 
 def choose(catalog, candidates):
-    for model, effort in candidates:
-        if effort in catalog.get(model, []):
-            return {'model': model, 'effort': effort}
+    for preferred, effort in candidates:
+        for model in (preferred, *MODEL_FALLBACKS.get(preferred, ())):
+            if effort in catalog.get(model, []):
+                return {'model': model, 'effort': effort}
     return None
 
 
@@ -249,6 +258,20 @@ def recommend(document, now=None):
                         'instruction': 'Preserve the explicit choice. Do not silently select a different model or effort; confirm support and any required delegation permission before switching.'},
                     'execution_authorized': False,
                     'reason': 'The explicit model/effort choice controls, but the live catalog or task permissions do not qualify it.'}
+        if effort == 'persistent' and (not current or
+                (current['model'], current['effort']) != (model, effort)):
+            target = {'model': model, 'effort': effort}
+            handoff = task_handoff(task)
+            handoff['requested_assignment'] = target
+            return {'action': 'manual_handoff', 'assignment': None,
+                    'transition_required': False, 'checkpoint_required': True,
+                    'preferred': target, 'handoff': handoff,
+                    'transition_guidance': {'status': 'explicit_selection_requires_picker', 'target': target,
+                        'changed_fields': None, 'selection_status': 'not_selected', 'resume_status': 'not_resumed',
+                        'instruction': 'Confirm the current selection. If a change is needed and the picker offers it, '
+                            f'select {model} at Persistent. Resume from the verified handoff.'},
+                    'execution_authorized': False,
+                    'reason': 'The live catalog lists persistent. The native send_message_to_thread thinking options exclude it.'}
         selected = {'model': model, 'effort': effort}
         reason = 'Current explicit model/effort choice controls.'
     else:

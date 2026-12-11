@@ -1,4 +1,4 @@
-# Model Switcher 0.5.5
+# Model Switcher 0.5.6
 
 A user-level Codex policy for strong planning, economical qualified work and verified
 completion. Subscription allowance and API spending are separate resources. This is a
@@ -57,8 +57,9 @@ ready manual handoff. It requires no new paid service. The optional task-checkpo
 ## Use
 
 [Concrete bounded routing](references/routing-policy.md) assigns routine work to Luna,
-bounded code to Sol Medium, suitable visual work to Terra Medium, and hard diagnosis
-or review to Astra Extra High/Max. Ultra requires permitted independent subtasks.
+bounded code to GPT-6.2 Sol Medium, suitable visual work to Terra Medium, and hard diagnosis
+or review to GPT-6.3 Astra Extra High/Max. Older Sol and Astra variants are fallbacks
+when they offer the effort the task calls for. Ultra requires permitted independent subtasks.
 These are live-catalog-qualified defaults, not measured universal cost rankings.
 
 A justified transition names the exact model and effort, carries task evidence and rollback

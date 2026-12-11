@@ -7,10 +7,14 @@ These are conservative defaults, not a measured global price or quality ranking.
 | Bounded work | Starting assignment | Escalation/review |
 | --- | --- | --- |
 | Simple extraction, checks or routine text | GPT-6 Luna Low/Medium | Sol if its tools/quality are needed |
-| Well-scoped code or integration | GPT-6.1 Sol Medium | Sol High or Astra for harder review |
+| Well-scoped code or integration | GPT-6.2 Sol Medium | Sol High or Astra for harder review |
 | Visual/document/computer-use work with clear scope | GPT-6.1 Terra Medium | Stronger model when ambiguity or risk requires it |
-| Difficult diagnosis, architecture, conflicting evidence, high-risk review | Astra Extra High | Max for hardest serial reasoning |
+| Difficult diagnosis, architecture, conflicting evidence, high-risk review | GPT-6.3 Astra Extra High | Max for hardest serial reasoning |
 | Hard work with independent parts and permitted delegation | Astra Ultra when supported | Retain one controlled writer and bounded acceptance |
+
+For each policy effort, Astra falls back from GPT-6.3 to GPT-6.2 Astra and GPT-6
+Astra. Sol falls back from GPT-6.2 to GPT-6.1 Sol. Each fallback requires live
+catalog support for the specified effort.
 
 Preserve explicit model/effort choices and opt-outs. For a simple, low-risk task with
 no failed checks and no explicit selection, use the current context without catalog-based
@@ -31,6 +35,9 @@ Run scripts/routing_policy.py --input INPUT.json from the skill folder. Its inpu
 - catalog: observed_at (timezone-aware, at most 120 seconds old), data from model/list.
   Each entry must be an object with a nonempty, unique model ID and supportedReasoningEfforts,
   or normalized efforts. Reject malformed entries instead of silently ignoring them.
+  The catalog may list `persistent`. Automatic recommendations use the policy efforts
+  in the table. The native `send_message_to_thread` tool's `thinking` options exclude
+  `persistent`.
 - task: kind (routine/coding/visual/analysis), difficulty (simple/bounded/hard/hardest),
   risk (low/high), objective, next_action, verification, permitted_files and
   permitted_actions. All scope/action/verification data comes from the current task.
@@ -81,6 +88,9 @@ claim of success.
   the controlling stop or user choice, or request a live-supported qualified assignment.
 - `explicit_selection_unavailable`: preserve the user's choice and explain the support
   gap; never silently substitute another model or effort.
+- `explicit_selection_requires_picker` preserves an explicit catalog-supported
+  `persistent` request for manual selection if the picker offers it. A fresh,
+  already-matching selection requires no transition.
 - `explicit_selection_incomplete` or `explicit_ultra_not_qualified`: keep the user's
   choice visible, identify the missing selection or delegation prerequisite, and do not
   switch until it is resolved.

@@ -23,6 +23,22 @@ def request(kind='routine', difficulty='bounded', **task_changes):
                 for m in (policy.SOL, policy.ASTRA, policy.TERRA, policy.LUNA)]}}
 
 
+def native_catalog_request(*args, **kwargs):
+    value = request(*args, **kwargs)
+    efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+    value['catalog']['data'] = [
+        {'model': model, 'supportedReasoningEfforts': [
+            {'reasoningEffort': effort} for effort in model_efforts
+        ]}
+        for model, model_efforts in [
+            ('gpt-6-astra', efforts), ('gpt-6.1-sol', efforts),
+            ('gpt-6.2-astra', efforts), ('gpt-6.2-sol', efforts),
+            ('gpt-6.3-astra', efforts + ['persistent']),
+        ]
+    ]
+    return value
+
+
 class RoutingPolicy(unittest.TestCase):
     def run_policy(self, value):
         return policy.recommend(value, NOW)
@@ -50,6 +66,76 @@ class RoutingPolicy(unittest.TestCase):
         result = self.run_policy(request('analysis', 'hardest', delegation_allowed=False, independent_parts=3))
         self.assertEqual(result['assignment']['effort'], 'max')
 
+    def test_native_catalog_uses_newer_models_at_the_policy_effort(self):
+        code = self.run_policy(native_catalog_request('coding'))
+        self.assertEqual((code['assignment']['model'], code['assignment']['effort']),
+                         ('gpt-6.2-sol', 'medium'))
+        self.assertEqual(code['review_assignment'], {'model': 'gpt-6.2-sol', 'effort': 'high'})
+        serial = self.run_policy(native_catalog_request('analysis', 'hardest'))
+        self.assertEqual((serial['assignment']['model'], serial['assignment']['effort']),
+                         ('gpt-6.3-astra', 'max'))
+        self.assertEqual(serial['review_assignment'], {'model': 'gpt-6.3-astra', 'effort': 'xhigh'})
+
+    def test_matching_native_ultra_selection_needs_no_switch(self):
+        value = native_catalog_request('analysis', 'hardest', independent_parts=3, delegation_allowed=True)
+        value['current_selection'] = {'model': 'gpt-6.3-astra', 'effort': 'ultra',
+                                      'observed_at': NOW.isoformat()}
+        result = self.run_policy(value)
+        self.assertEqual((result['assignment']['model'], result['assignment']['effort']),
+                         ('gpt-6.3-astra', 'ultra'))
+        self.assertFalse(result['transition_required'])
+        self.assertFalse(result['checkpoint_required'])
+        self.assertEqual(result['transition_guidance']['status'], 'already_selected')
+        self.assertEqual(result['review_assignment'], {'model': 'gpt-6.3-astra', 'effort': 'xhigh'})
+
+    def test_model_fallbacks_preserve_the_requested_policy_effort(self):
+        value = native_catalog_request('analysis', 'hard')
+        models = value['catalog']['data']
+        models[-1]['supportedReasoningEfforts'] = [{'reasoningEffort': 'max'}, {'reasoningEffort': 'persistent'}]
+        for model in ('gpt-6.2-astra', 'gpt-6-astra'):
+            with self.subTest(model=model):
+                result = self.run_policy(value)
+                self.assertEqual((result['assignment']['model'], result['assignment']['effort']), (model, 'xhigh'))
+                models[:] = [entry for entry in models if entry['model'] != model]
+
+        value = native_catalog_request('coding')
+        value['catalog']['data'] = [entry for entry in value['catalog']['data'] if entry['model'] != 'gpt-6.2-sol']
+        result = self.run_policy(value)
+        self.assertEqual((result['assignment']['model'], result['assignment']['effort']), ('gpt-6.1-sol', 'medium'))
+
+    def test_persistent_is_a_catalog_effort_with_an_explicit_picker_route(self):
+        value = native_catalog_request('analysis', 'hardest')
+        value['catalog']['data'] = [{'model': 'gpt-6.3-astra', 'efforts': ['persistent']}]
+        result = self.run_policy(value)
+        self.assertIsNone(result['assignment'])
+        self.assertEqual(result['transition_guidance']['status'], 'no_supported_target')
+
+        target = {'model': 'gpt-6.3-astra', 'effort': 'persistent'}
+        value['explicit_selection'] = target
+        result = self.run_policy(value)
+        self.assertEqual(result['action'], 'manual_handoff')
+        self.assertEqual(result['handoff']['requested_assignment'], target)
+        self.assertFalse(result['transition_required'])
+        self.assertEqual(result['transition_guidance']['status'], 'explicit_selection_requires_picker')
+
+        value['current_selection'] = dict(target, observed_at=NOW.isoformat())
+        result = self.run_policy(value)
+        self.assertFalse(result['transition_required'])
+        self.assertFalse(result['checkpoint_required'])
+        self.assertEqual(result['transition_guidance']['status'], 'already_selected')
+
+    def test_malformed_catalog_efforts_are_still_rejected(self):
+        value = native_catalog_request()
+        for fields in (
+            {'efforts': ['future-effort']}, {'efforts': 'medium'}, {'efforts': [None]},
+            {'supportedReasoningEfforts': 'medium'}, {'supportedReasoningEfforts': ['medium']},
+            {'supportedReasoningEfforts': [{}]}, {'supportedReasoningEfforts': []},
+        ):
+            with self.subTest(fields=fields):
+                value['catalog']['data'][-1] = dict(fields, model='gpt-6.3-astra')
+                with self.assertRaisesRegex(ValueError, r'[Cc]atalog effort'):
+                    self.run_policy(value)
+
     def test_ultra_needs_both_permission_and_separable_work(self):
         self.assertEqual(self.run_policy(request('analysis', 'hardest', delegation_allowed=True, independent_parts=3))['assignment']['effort'], 'ultra')
         self.assertNotEqual(self.run_policy(request('analysis', 'hardest', delegation_allowed=True, independent_parts=1))['assignment']['effort'], 'ultra')
@@ -66,6 +152,13 @@ class RoutingPolicy(unittest.TestCase):
         self.assertEqual(self.run_policy(value)['assignment']['effort'], 'medium')
         value['explicit_selection'] = {'effort': 'high'}
         self.assertEqual(self.run_policy(value)['assignment']['model'], policy.SOL)
+
+    def test_explicit_older_model_is_kept_with_newer_catalog_options(self):
+        value = native_catalog_request('analysis', 'hard')
+        value['explicit_selection'] = {'model': 'gpt-6-astra', 'effort': 'high'}
+        result = self.run_policy(value)
+        self.assertEqual((result['assignment']['model'], result['assignment']['effort']),
+                         ('gpt-6-astra', 'high'))
 
     def test_explicit_unsupported_choice_does_not_silently_fallback(self):
         value = request(); value['explicit_selection'] = {'model': policy.LUNA, 'effort': 'ultra'}
